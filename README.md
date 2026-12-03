@@ -1,8 +1,10 @@
 # wristkit
 
-**Neural Band wrist input for Meta Ray-Ban Display web apps.** Twist, point, tilt and flick, with roll that doesn't drift, in 3.2 KB gzipped. A desktop simulator lets you build and test without the hardware.
+**Neural Band wrist input for Meta Ray-Ban Display web apps.** The band gives your app a raw quaternion. wristkit turns it into controls: twist, point, tilt and flick. Roll doesn't drift, and the whole thing is 3.2 KB gzipped. A desktop simulator lets you build and test wrist input with a mouse, without owning the glasses.
 
-[**Live demo**](https://lmljh.github.io/wristkit/) · [**Try it on desktop with a simulated wrist**](https://lmljh.github.io/wristkit/?sim) · [Add to your glasses](#try-the-demo-on-your-glasses) · [API](#api)
+**Status: alpha.** Tested with unit tests, and in desktop Chrome with the simulator. Not yet verified on the glasses ([details](#verification-status)).
+
+[**Try it in your browser (simulated wrist)**](https://lmljh.github.io/wristkit/?sim) · [Demo for the glasses](#try-the-demo-on-your-glasses) · [API](#api) · [Simulator](#simulator)
 
 <img src="docs/demo.gif" alt="Slipstream: a ship steered through gates by wrist roll, then a dial set by twisting. Right panel shows the simulated wrist pose." width="720">
 
@@ -19,14 +21,16 @@ wrist.on('frame', (f) => {
   cursor.move(f.pointer);   // forearm as a laser pointer, x/y in [-1, 1]
 });
 wrist.on('flick', (dir) => dir === 'right' && nextPage());
-await wrist.start();        // resolves 'settling' | 'unavailable' | 'denied' | …
+await wrist.start();        // resolves once the sensor is opened; listen for status 'ready'
 ```
 
 ## Why
 
 Meta Ray-Ban Display web apps can read the Neural Band's orientation: a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`. You get a raw quaternion. Turning it into a usable control means handling several documented pitfalls first:
 
-| Pitfall (from Meta's Web Apps docs) | What wristkit does |
+All of these come from Meta's [Web Apps documentation](https://wearables.developer.meta.com/docs/develop/webapps) ([sensors and wrist orientation](https://wearables.developer.meta.com/docs/develop/webapps/build/sensors-and-location/)), read on 2026-12-02. None of them comes from a device test.
+
+| Pitfall | What wristkit does |
 | --- | --- |
 | The `__imuQuatWrapped` marker is injected *after* page load | Polls for it, then resolves `start()` |
 | A bare `RelativeOrientationSensor` on other hosts is the browser's own sensor, which silently ignores `sensorId` | Never constructs the sensor without the marker |
@@ -43,7 +47,7 @@ Meta Ray-Ban Display web apps can read the Neural Band's orientation: a `Relativ
 npm install github:lmljh/wristkit
 ```
 
-No runtime dependencies. ESM and TypeScript types are included. `createWrist` plus its inputs is 8.6 KB minified, 3.2 KB gzipped (measured with Vite/Rollup).
+No runtime dependencies. ESM and TypeScript types are included. Not on npm yet. `createWrist` plus its inputs is 8.6 KB minified and 3.2 KB gzipped; the simulator is 1.5 KB gzipped. Reproduce with `npm run build && npm run size`.
 
 ## API
 
@@ -51,11 +55,12 @@ No runtime dependencies. ESM and TypeScript types are included. `createWrist` pl
 
 | Member | |
 | --- | --- |
-| `start(): Promise<WristStatus>` | Detect the band and start streaming |
+| `start(): Promise<WristStatus>` | Detect the band and open the sensor. Resolves with the status at that moment, usually `settling`. Listen for `ready`, or `unavailable` / `denied`. |
 | `stop()` | Release the sensor |
 | `recenter()` | Make the current pose the zero for pointer, tilt and roll |
 | `status` | `idle` `detecting` `settling` `ready` `retrying` `paused` `unavailable` `denied` `stopped` |
-| `latest` | Last `WristFrame`, for game loops that poll at 30 Hz |
+| `latest` | Last `WristFrame`, for game loops that poll at 30 Hz. `null` until `ready`, and cleared by `stop()` |
+| `order` | Quaternion order in use: `'wxyz'` (current builds) or `'xyzw'` |
 | `on('frame' \| 'status' \| 'flick', fn)` | Subscribe; returns an unsubscribe function |
 
 Each **`WristFrame`** holds:
@@ -74,12 +79,14 @@ Each **`WristFrame`** holds:
 | Option | Default |
 | --- | --- |
 | `pointerRange` | `{ horizontalDeg: 22, verticalDeg: 16 }` |
-| `smoothing` | One Euro settings, or `false` |
+| `smoothing` | `{ minCutoff: 1.2, beta: 0.02, dCutoff: 1.0 }` (One Euro), or `false` |
 | `flick` | `{ minSpeedDegPerSec: 220, minSwingDeg: 18, windowMs: 160, refractoryMs: 350 }`, or `false` |
 | `settle` | `{ minMs: 500, quietMs: 400, jumpDeg: 45 }` |
 | `retry` | `{ maxAttempts: 6, baseDelayMs: 500 }` |
 | `pauseWhenHidden` | `true` |
 | `detectTimeoutMs` | `4000` |
+| `frequency` | unset; passed to the sensor as a hint (Meta's docs say it isn't honoured yet) |
+| `env` | globals; override `window`, `document`, `now` and timers for tests |
 
 Flick directions are `left` `right` `up` `down` `twist-cw` `twist-ccw`.
 
@@ -114,6 +121,13 @@ The simulator installs a stand-in `RelativeOrientationSensor` that follows the d
 
 By default your mouse aims the forearm, and Q/E or the scroll wheel rolls it. It is a model of the documentation, not a recording of the device.
 
+To use it in your own app during development:
+
+```ts
+if (import.meta.env.DEV) (await import('wristkit/simulator')).installWristSimulator();
+const wrist = createWrist(); // unchanged: it finds the simulated band
+```
+
 ## Try the demo on your glasses
 
 The demo app has three screens:
@@ -124,11 +138,11 @@ The demo app has three screens:
 
 Every screen also works with D-pad swipes when no band is available.
 
-1. On your phone, scan this QR code. It deep-links into the Meta AI app.<br>
+1. On your phone, scan this QR code. It encodes Meta's add-a-web-app deep link (`fb-viewapp://web_app_deep_link`), in the format used by Meta's [official publish script](https://github.com/meta/meta-wearables-webapp). Not yet tested on a device.<br>
    <img src="docs/qr-add-to-glasses.png" alt="QR code: add wristkit to Meta Ray-Ban Display" width="160">
 2. Or add it manually: **Meta AI app → Devices → Display Glasses settings → App connections → Web apps → Add a web app**, with the URL `https://lmljh.github.io/wristkit/`.
 
-Web apps added by URL need Developer Mode on the glasses (see Meta's docs).
+The menu path is from the [meta-wearables-webapp README](https://github.com/meta/meta-wearables-webapp#4-deploy-to-glasses). Web apps added by URL currently need Developer Mode on the glasses.
 
 ## How the drift-free roll works
 
@@ -148,8 +162,8 @@ Gravity doesn't drift, so the zero holds for a whole session. Across a grid of 1
 | Level | Status |
 | --- | --- |
 | Unit tests (math, lifecycle, retries, settling, flicks, game) | 42 passing, `npm test` |
-| Browser end-to-end at 600×600 in desktop Chrome, with the simulator and with D-pad-only, including 4× CPU throttling | 23 checks passing, `npm run test:e2e` |
-| Meta Ray-Ban Display hardware | **Not yet verified.** The sign conventions (which way is +roll, +x) follow Meta's documented frame, not a device test. |
+| Browser end-to-end at 600×600 in desktop Chrome, with the simulator and with D-pad-only, including 4× CPU throttling | 27 checks passing, `npm run test:e2e` |
+| Meta Ray-Ban Display hardware | **Not yet verified.** Everything below comes from Meta's docs, not from a device test: the axis conventions (forearm +Y, world up +Z), which way +roll and +x point, the settle timings, the default pointer range (22°/16°), the 30 Hz panel, Back mapping to browser history, and the QR deep link. Device reports are welcome ([template](.github/ISSUE_TEMPLATE/device_report.yml)). |
 
 ## Develop
 

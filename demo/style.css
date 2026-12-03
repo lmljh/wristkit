@@ -5,7 +5,7 @@
   --amber: #ffbe55;
   --rose: #ff5c8a;
   --ink: #f2f6ff;
-  --muted: #8b97ad;
+  --muted: #aab4c8;
   --line: rgba(70, 240, 255, 0.35);
   --radius: 22px;
   color-scheme: dark;
@@ -69,7 +69,7 @@ h1 {
   padding: 6px 14px;
   border: 1.5px solid var(--line);
   border-radius: 999px;
-  font-size: 16px;
+  font-size: 17px;
   color: var(--muted);
 }
 
@@ -116,7 +116,7 @@ button {
 }
 
 .tile-sub {
-  font-size: 17px;
+  font-size: 18px;
   color: var(--muted);
 }
 
@@ -151,7 +151,7 @@ button:focus {
 .hint {
   margin: 0;
   min-height: 1.3em;
-  font-size: 16px;
+  font-size: 18px;
   color: var(--muted);
   text-align: center;
 }
@@ -202,8 +202,8 @@ button:focus {
 
 .overlay-sub {
   margin: 0;
-  max-width: 420px;
-  font-size: 19px;
+  max-width: 440px;
+  font-size: 20px;
   color: var(--muted);
 }
 
@@ -286,4 +286,47 @@ button:focus {
   * {
     transition: none !important;
   }
+}
+
+/* Secondary navigation: always a visible, focusable way home. */
+.back {
+  padding: 8px 26px;
+  border: 2px solid rgba(242, 246, 255, 0.22);
+  border-radius: 999px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.back.corner {
+  position: absolute;
+  top: 4%;
+  right: 6%;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.wchip {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 16px;
+  border: 1.5px solid rgba(255, 190, 85, 0.6);
+  border-radius: 999px;
+  font-size: 18px;
+  color: var(--amber);
+  white-space: nowrap;
+  background: #000;
+}
+
+.cursor[data-miss] {
+  border-color: var(--rose);
+  transform: scale(1.35);
 }

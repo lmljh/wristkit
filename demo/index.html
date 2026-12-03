@@ -42,6 +42,7 @@
           <p class="overlay-title" data-overlay-title>Slipstream</p>
           <p class="overlay-sub" data-overlay-sub>Hold your wrist level, then roll to steer.</p>
           <button class="action" data-start>Start</button>
+          <button class="back" data-back>Home</button>
         </div>
       </section>
 
@@ -53,7 +54,10 @@
         </svg>
         <p class="dial-value" role="status" aria-live="polite"><span data-value>50</span></p>
         <p class="hint">Twist to adjust. Left and right also work.</p>
-        <button class="action" data-lock>Lock value</button>
+        <div class="stack">
+          <button class="action" data-lock>Lock value</button>
+          <button class="back" data-back>Back</button>
+        </div>
       </section>
 
       <section id="pointer" class="screen" hidden aria-label="Pointer targets">
@@ -63,8 +67,10 @@
           <span data-hits>0 / 8</span>
           <span class="muted" data-time></span>
         </div>
+        <button class="back corner" data-back>Back</button>
         <button class="action ghost" data-pop>Pinch to pop</button>
       </section>
+      <p class="wchip" data-wchip role="status" aria-live="polite" hidden></p>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

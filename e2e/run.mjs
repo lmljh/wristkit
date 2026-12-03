@@ -74,6 +74,23 @@ try {
     const focused = await page.evaluate(() => document.activeElement?.dataset?.go);
     check('Back returns to home and restores focus', focused === 'slipstream', `focus=${focused}`);
 
+    // Dial in D-pad mode: status chip explains the fallback; on-screen Back works.
+    await page.focus('[data-go="dial"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'dial');
+    check('wrist screens say when no band is found', (await page.textContent('[data-wchip]')) === 'No Neural Band · using swipes');
+    await page.keyboard.press('ArrowRight');
+    check('D-pad adjusts the dial', (await state(page)).dialValue === 55, `value ${(await state(page)).dialValue}`);
+    await page.click('#dial [data-back]');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
+    check('on-screen Back returns home', true);
+    await page.focus('[data-go="slipstream"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'slipstream');
+    check('Start label resets after a previous game', (await page.textContent('[data-start]')) === 'Start');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
+
     const manifest = await page.request.get(BASE + '.well-known/meta-wearables-manifest.json');
     const mj = await manifest.json().catch(() => null);
     check('wearables manifest served as JSON', manifest.ok() && mj?.version === 1 && mj?.name === 'wristkit');

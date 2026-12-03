@@ -49,10 +49,25 @@ function renderMode(): void {
   chip.dataset.tone = mode === 'wrist' || mode === 'sim' ? 'ok' : mode === 'dpad' ? 'warn' : '';
   hint.textContent =
     mode === 'dpad'
-      ? 'No wrist sensor found. On a computer, add ?sim to the URL and steer with your mouse, Q and E.'
+      ? 'No Neural Band found, so swipes steer instead. On a computer? Add ?sim to the URL.'
       : mode === 'sim'
         ? 'Mouse = aim. Q / E or wheel = roll. Arrows + Enter = D-pad + pinch.'
         : '';
+  renderWChip();
+}
+
+// Status on the wrist screens, so a missing or unworn band is never silent.
+const wchip = $<HTMLElement>('[data-wchip]');
+function renderWChip(): void {
+  let text = '';
+  if (current !== 'home') {
+    if (mode === 'dpad') text = current === 'slipstream' ? '' : 'No Neural Band · using swipes';
+    else if (wristStatus === 'detecting') text = 'Looking for your Neural Band…';
+    else if (wristStatus === 'settling') text = 'Hold your wrist still…';
+    else if (wristStatus === 'retrying') text = 'Put on your Neural Band';
+  }
+  wchip.textContent = text;
+  wchip.hidden = text === '';
 }
 
 async function detect(): Promise<void> {
@@ -76,14 +91,18 @@ function enterWrist(): void {
 }
 
 function onWristStatus(): void {
-  if (current === 'slipstream') renderSlipOverlay();
+  // Switch to swipes first, so the overlay below renders the D-pad copy.
   if ((wristStatus === 'unavailable' || wristStatus === 'denied') && mode !== 'dpad') {
     mode = 'dpad';
     renderMode();
   }
+  if (current === 'slipstream') renderSlipOverlay();
+  renderWChip();
 }
 
-// ---------- navigation (Back on the glasses is browser history) ----------
+// ---------- navigation ----------
+// Meta's Web Apps docs: the native shell's Back integrates with browser history.
+// Each screen also has an on-screen Back button, in case it doesn't on a given build.
 
 function show(id: ScreenId): void {
   if (current === id) return;
@@ -97,6 +116,7 @@ function show(id: ScreenId): void {
   if (id === 'pointer') enterPointer();
   if (id === 'home') ($<HTMLElement>(`[data-go="${leaving}"]`) ?? $<HTMLElement>('.tile'))?.focus();
   if (usesWrist(id)) enterWrist();
+  renderWChip();
 }
 
 function go(id: ScreenId): void {
@@ -106,16 +126,6 @@ function go(id: ScreenId): void {
 
 window.addEventListener('popstate', (e) => show((e.state?.screen as ScreenId) ?? 'home'));
 window.addEventListener('keydown', (e) => {
-  // The glasses runtime moves focus spatially on D-pad input. Desktop browsers
-  // don't, so the simulator mode emulates it for the home menu.
-  if (wantSim && current === 'home' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-    const tiles = [...document.querySelectorAll<HTMLButtonElement>('.tile')];
-    const i = tiles.indexOf(document.activeElement as HTMLButtonElement);
-    const next = tiles[Math.max(0, Math.min(tiles.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
-    e.preventDefault();
-    next?.focus();
-    return;
-  }
   if ((e.key === 'Escape' || e.key === 'Backspace') && current !== 'home') {
     e.preventDefault();
     history.back();
@@ -124,15 +134,18 @@ window.addEventListener('keydown', (e) => {
 document.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) =>
   b.addEventListener('click', () => go(b.dataset.go as ScreenId)),
 );
+document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => b.addEventListener('click', () => history.back()));
 
 // ---------- shared input ----------
 
 let latest: WristFrame | null = null;
-let dpadSteer = 0;
+/** Slipstream steer target in [-1, 1]. Wrist frames set it; swipes nudge it; it holds while the stream re-settles. */
+let steer = 0;
 const dpadCursor = { x: 0, y: 0 };
 
 function onFrame(f: WristFrame): void {
   latest = f;
+  if (current === 'slipstream') steer = Math.max(-1, Math.min(1, f.roll / (32 * DEG)));
   if (current === 'dial') updateDialFromWrist(f);
   if (current === 'pointer') moveCursor(f.pointer.x, f.pointer.y);
 }
@@ -167,6 +180,7 @@ function enterSlipstream(): void {
   scoreEl.textContent = '0';
   overlay.hidden = false;
   overlayTitle.textContent = 'Slipstream';
+  startBtn.textContent = 'Start';
   renderSlipOverlay();
   draw();
   startBtn.focus();
@@ -181,7 +195,7 @@ function renderSlipOverlay(): void {
 
 startBtn.addEventListener('click', () => {
   wrist.recenter();
-  dpadSteer = 0;
+  steer = 0;
   game = startGame(game);
   overlay.hidden = true;
   startBtn.blur();
@@ -189,8 +203,7 @@ startBtn.addEventListener('click', () => {
 });
 
 function steerInput(): number {
-  if (wristLive() && latest) return latest.roll / (32 * DEG);
-  return dpadSteer;
+  return steer;
 }
 
 function startLoop(): void {
@@ -366,7 +379,11 @@ popBtn.addEventListener('click', () => {
     enterPointer();
     return;
   }
-  if (!target || !onTarget()) return;
+  if (!target || !onTarget()) {
+    cursor.dataset.miss = '';
+    setTimeout(() => delete cursor.dataset.miss, 220);
+    return;
+  }
   if (hits === 0) roundStart = performance.now();
   const el = target.el;
   el.dataset.popped = '';
@@ -388,7 +405,7 @@ window.addEventListener('keydown', (e) => {
   if (!dir) return;
   if (current === 'slipstream' && game.phase === 'playing') {
     e.preventDefault();
-    if (dir[0]) dpadSteer = Math.max(-1, Math.min(1, dpadSteer + dir[0] * 0.34));
+    if (dir[0]) steer = Math.max(-1, Math.min(1, steer + dir[0] * 0.4));
   } else if (current === 'pointer' && !wristLive()) {
     e.preventDefault();
     dpadCursor.x = Math.max(-1, Math.min(1, dpadCursor.x + dir[0] * 0.14));
@@ -400,6 +417,19 @@ window.addEventListener('keydown', (e) => {
     dialBase = dialValue - (wristLive() && latest ? (latest.roll / (120 * DEG)) * 100 : 0);
     renderDial();
   }
+});
+
+// The glasses runtime moves focus spatially on D-pad input (Meta Web Apps docs).
+// Desktop browsers don't, so simulator mode emulates it for keys the app didn't use.
+window.addEventListener('keydown', (e) => {
+  if (!wantSim || e.defaultPrevented || !e.key.startsWith('Arrow')) return;
+  const buttons = [...screens[current].querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.offsetParent !== null);
+  if (!buttons.length) return;
+  const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const forward = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+  const next = buttons[Math.max(0, Math.min(buttons.length - 1, i + (forward ? 1 : -1)))];
+  e.preventDefault();
+  next.focus();
 });
 
 // ---------- boot ----------
