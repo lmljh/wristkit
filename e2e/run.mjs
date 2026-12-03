@@ -185,6 +185,50 @@ try {
     check('game over saves best score', Number(best) === s.game.score && s.game.score > 0, `best=${best}`);
     check('Play again is focused for a pinch', (await page.evaluate(() => document.activeElement?.textContent)) === 'Play again');
     await shot(page, '05-slipstream-over');
+    // setPose teleports, which the jump detector treats as a re-settle; ramp like a real wrist instead.
+    const rampRoll = async (from, to) => {
+      for (let i = 1; i <= 12; i++) {
+        await page.evaluate((r) => window.wristSim.setPose({ roll: r }), from + ((to - from) * i) / 12);
+        await sleep(30);
+      }
+    };
+    await rampRoll(80, 0); // no teleport, so the stream stays ready and keeps its reference
+
+    // Wrist-mode pause and resume: the ship must stay put even though the wrist moved while paused.
+    const shipX = async () => (await state(page)).game.shipX;
+    check('wrist stays ready through a natural-speed roll', (await state(page)).wristStatus === 'ready');
+    await page.keyboard.press('Enter'); // Play again
+    await rampRoll(0, -24); // steer -0.75
+    await sleep(400);
+    const wristPausedX = await shipX();
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.evaluate(() => window.wristSim.setPose({ roll: 40 })); // wrist moved while paused
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForFunction(() => window.wristkitDemo.state.wristStatus === 'ready', null, { timeout: 5000 });
+    await page.focus('#slipstream [data-start]');
+    await page.keyboard.press('Enter'); // Resume
+    await sleep(400);
+    const wristResumedX = await shipX();
+    check('wrist resume keeps the ship where it was', Math.abs(wristResumedX - wristPausedX) < 30, `x ${wristPausedX.toFixed(0)} -> ${wristResumedX.toFixed(0)}`);
+    await page.evaluate(() => window.wristSim.setPose({ roll: 48 })); // +8 degrees from the resume pose
+    await sleep(400);
+    const nudgedX = await shipX();
+    check('wrist roll after resume steers relative to the resume pose', nudgedX - wristResumedX > 40, `x ${wristResumedX.toFixed(0)} -> ${nudgedX.toFixed(0)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
+    await page.focus('[data-go="slipstream"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.wristkitDemo.state.wristStatus === 'ready', null, { timeout: 5000 });
+    await page.keyboard.press('Enter'); // Start a new game at the same pose
+    await sleep(500);
+    const freshX = await shipX();
+    check('a new game after a resume starts centred', Math.abs(freshX - 300) < 15, `x ${freshX.toFixed(0)}`);
     await page.evaluate(() => window.wristSim.setPose({ roll: 0 }));
 
     // Dial
