@@ -69,6 +69,7 @@ export function installWristSimulator(opts: SimulatorOptions = {}): WristSimulat
   let drift = 0;
   let active = 0;
   const cleanups: Array<() => void> = [];
+  const live = new Set<{ stop(): void }>();
 
   class SimRelativeOrientationSensor extends EventTarget {
     quaternion: number[] | null = null;
@@ -99,6 +100,7 @@ export function installWristSimulator(opts: SimulatorOptions = {}): WristSimulat
       }
       this.startedAt = performance.now();
       active += 1;
+      live.add(this);
       this.activated = true;
       this.timer = setInterval(() => this.emitReading(), 1000 / rate);
     }
@@ -109,6 +111,7 @@ export function installWristSimulator(opts: SimulatorOptions = {}): WristSimulat
       this.timer = null;
       this.activated = false;
       active -= 1;
+      live.delete(this);
     }
 
     private fail(name: string): void {
@@ -182,6 +185,7 @@ export function installWristSimulator(opts: SimulatorOptions = {}): WristSimulat
       return active;
     },
     uninstall() {
+      [...live].forEach((s) => s.stop());
       cleanups.forEach((fn) => fn());
       if (previous) Object.defineProperty(win, 'RelativeOrientationSensor', previous);
       else delete win.RelativeOrientationSensor;

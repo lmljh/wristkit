@@ -189,6 +189,8 @@ export function createWrist(options: WristOptions = {}): Wrist {
   let retryTimer: unknown = null;
   let wanted = false;
   let visibilityHooked = false;
+  /** Bumped by start() and stop(), so a stale async detection can't open a sensor. */
+  let generation = 0;
 
   function emit<K extends keyof Events>(event: K, value: Events[K]): void {
     for (const fn of listeners[event]) {
@@ -297,11 +299,12 @@ export function createWrist(options: WristOptions = {}): Wrist {
     }
     const delay = baseDelay * 2 ** attempts;
     attempts += 1;
-    setStatus('retrying');
+    // Arm the timer before announcing, so a listener that calls stop() clears it.
     retryTimer = env.setTimeout(() => {
       retryTimer = null;
       if (wanted) openSensor();
     }, delay);
+    setStatus('retrying');
   }
 
   function teardownSensor(): void {
@@ -324,11 +327,14 @@ export function createWrist(options: WristOptions = {}): Wrist {
     try {
       const opts: Record<string, unknown> = { sensorId: 'emg-wrist' };
       if (options.frequency) opts.frequency = options.frequency;
-      sensor = new Ctor(opts);
-      sensor.addEventListener('reading', onReading);
-      sensor.addEventListener('error', onError);
+      const s = new Ctor(opts);
+      sensor = s;
+      s.addEventListener('reading', onReading);
+      s.addEventListener('error', onError);
       setStatus('settling');
-      sensor.start();
+      // A status listener may have called stop(); don't start a released sensor.
+      if (sensor !== s || !wanted) return;
+      s.start();
     } catch (err: any) {
       teardownSensor();
       if (err?.name === 'NotAllowedError' || err?.name === 'SecurityError') {
@@ -369,9 +375,10 @@ export function createWrist(options: WristOptions = {}): Wrist {
       if (wanted) return status;
       wanted = true;
       attempts = 0;
+      const gen = ++generation;
       setStatus('detecting');
       const found = await waitForWristSensor(options.detectTimeoutMs ?? 4000, env);
-      if (!wanted) return status;
+      if (!wanted || gen !== generation) return status;
       if (!found) {
         wanted = false;
         setStatus('unavailable');
@@ -391,6 +398,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
     },
     stop() {
       wanted = false;
+      generation += 1;
       if (retryTimer !== null) {
         env.clearTimeout(retryTimer);
         retryTimer = null;

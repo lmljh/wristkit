@@ -266,4 +266,43 @@ describe('errors and lifecycle', () => {
     s.emit(poseToQuat({ yaw: 0, pitch: 0, roll: 0 }), 99999);
     expect(wrist.latest).toBeNull();
   });
+
+  it('stop() then start() during detection opens exactly one sensor', async () => {
+    const rt = makeRuntime();
+    const wrist = createWrist({ env: env(rt) });
+    const first = wrist.start();
+    clock += 100;
+    await vi.advanceTimersByTimeAsync(100);
+    wrist.stop();
+    const second = wrist.start();
+    rt.inject();
+    clock += 200;
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.all([first, second]);
+    expect(rt.instances).toHaveLength(1);
+    expect(wrist.status).toBe('settling');
+  });
+
+  it('stop() from a status listener cancels the pending retry', async () => {
+    const rt = makeRuntime();
+    rt.setStart('notReadable');
+    const wrist = createWrist({ env: env(rt), retry: { baseDelayMs: 100 } });
+    wrist.on('status', (s) => s === 'retrying' && wrist.stop());
+    await startWhenInjected(rt, wrist);
+    expect(vi.getTimerCount()).toBe(0); // no stray retry timer left armed
+    const n = rt.instances.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(rt.instances).toHaveLength(n);
+    expect(wrist.status).toBe('stopped');
+  });
+
+  it('stop() from the settling listener never starts the sensor', async () => {
+    const rt = makeRuntime();
+    const wrist = createWrist({ env: env(rt) });
+    wrist.on('status', (s) => s === 'settling' && wrist.stop());
+    await startWhenInjected(rt, wrist);
+    expect(rt.instances).toHaveLength(1);
+    expect(rt.instances[0].started).toBe(false);
+    expect(wrist.status).toBe('stopped');
+  });
 });

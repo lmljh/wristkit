@@ -10,7 +10,7 @@ import {
   twistAngle,
 } from '../src/inputs.js';
 import { DEG, angleBetween, fromAxisAngle, multiply, toW3C, wrapAngle } from '../src/quat.js';
-import { poseToQuat } from '../src/simulator.js';
+import { installWristSimulator, poseToQuat } from '../src/simulator.js';
 
 const close = (a: number, b: number, tolDeg = 0.01) => expect(Math.abs(wrapAngle(a - b)) / DEG).toBeLessThan(tolDeg);
 
@@ -163,5 +163,18 @@ describe('quaternion composition sanity', () => {
     const a = fromAxisAngle([0, 0, 1], 0.3);
     const b = fromAxisAngle([0, 0, 1], 0.4);
     expect(angleBetween(multiply(a, b), fromAxisAngle([0, 0, 1], 0.7))).toBeLessThan(1e-9);
+  });
+});
+
+describe('simulator', () => {
+  it('uninstall() stops running sensors and restores the global', async () => {
+    const target: any = new EventTarget();
+    const sim = installWristSimulator({ target, mouse: false, markerDelayMs: 0 });
+    const s = new target.RelativeOrientationSensor({ sensorId: 'emg-wrist' });
+    s.start();
+    expect(sim.activeSensors).toBe(1);
+    sim.uninstall();
+    expect(sim.activeSensors).toBe(0);
+    expect(target.RelativeOrientationSensor).toBeUndefined();
   });
 });
