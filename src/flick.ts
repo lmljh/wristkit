@@ -1,5 +1,6 @@
 import { DEG, wrapAngle } from './quat.js';
 
+/** Twists are named as the wearer sees them, looking down their own forearm. */
 export type FlickDirection = 'left' | 'right' | 'up' | 'down' | 'twist-cw' | 'twist-ccw';
 
 export interface FlickOptions {
@@ -60,7 +61,9 @@ export class FlickDetector {
     const candidates: Array<[number, FlickDirection]> = [
       [Math.abs(dx), dx > 0 ? 'right' : 'left'],
       [Math.abs(dy), dy > 0 ? 'up' : 'down'],
-      [Math.abs(dr), dr > 0 ? 'twist-ccw' : 'twist-cw'],
+      // +roll is right-handed about the forearm, which points away from the
+      // wearer, so it looks clockwise from their point of view.
+      [Math.abs(dr), dr > 0 ? 'twist-cw' : 'twist-ccw'],
     ];
     candidates.sort((a, b) => b[0] - a[0]);
     const [swing, dir] = candidates[0];

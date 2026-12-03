@@ -72,8 +72,10 @@ export interface WristOptions {
     minMs?: number;
     /** Required time without a frame jump before the stream is ready. */
     quietMs?: number;
-    /** A change bigger than this between two readings counts as a frame jump. */
+    /** A change bigger than this between two readings can be a frame jump… */
     jumpDeg?: number;
+    /** …if it also implies a speed no wrist can reach. Default 1500 deg/s. */
+    jumpSpeedDegPerSec?: number;
   };
   retry?: { maxAttempts?: number; baseDelayMs?: number };
   /** Stop the sensor while the document is hidden. Default true. */
@@ -161,6 +163,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
   const settleMin = options.settle?.minMs ?? 500;
   const settleQuiet = options.settle?.quietMs ?? 400;
   const jump = (options.settle?.jumpDeg ?? 45) * DEG;
+  const jumpSpeed = (options.settle?.jumpSpeedDegPerSec ?? 1500) * DEG;
   const maxAttempts = options.retry?.maxAttempts ?? 6;
   const baseDelay = options.retry?.baseDelayMs ?? 500;
   const pauseWhenHidden = options.pauseWhenHidden ?? true;
@@ -185,6 +188,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
   let streamStart: number | null = null;
   let lastJump = -Infinity;
   let lastFrameT: number | null = null;
+  let prevT: number | null = null;
   let attempts = 0;
   let retryTimer: unknown = null;
   let wanted = false;
@@ -211,6 +215,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
 
   function resetStream(): void {
     prevQ = null;
+    prevT = null;
     streamStart = null;
     lastJump = -Infinity;
     lastFrameT = null;
@@ -221,22 +226,32 @@ export function createWrist(options: WristOptions = {}): Wrist {
   }
 
   function onReading(): void {
-    if (!sensor) return;
-    const q = toW3C(sensor.quaternion, order);
+    const s = sensor;
+    if (!s) return;
+    // Listeners run synchronously inside setStatus/emit and may call stop() or
+    // start(); after each one, bail out if this sensor is no longer current.
+    const live = () => sensor === s && wanted;
+    const q = toW3C(s.quaternion, order);
     if (!q) return;
-    const ts = Number.isFinite(sensor.timestamp) ? sensor.timestamp : env.now();
+    const ts = Number.isFinite(s.timestamp) ? s.timestamp : env.now();
     attempts = 0;
 
     if (streamStart === null) streamStart = ts;
-    if (prevQ && angleBetween(prevQ, q) > jump) {
+    const step = prevQ ? angleBetween(prevQ, q) : 0;
+    const gap = prevT === null ? 0 : (ts - prevT) / 1000;
+    // A real wrist can't turn 45 degrees in one 20 ms reading; a mirrored frame does.
+    // After a long gap (a hiccup or a hidden page), a big change is just movement.
+    if (prevQ && step > jump && (gap <= 0 || step / gap > jumpSpeed)) {
       // The frame mirrored (wrist resolved) or the stream glitched: re-settle.
       lastJump = ts;
       if (status === 'ready') {
         reference = null;
         setStatus('settling');
+        if (!live()) return;
       }
     }
     prevQ = q;
+    prevT = ts;
 
     if (status !== 'ready') {
       if (ts - (streamStart ?? ts) >= settleMin && ts - lastJump >= settleQuiet) {
@@ -246,6 +261,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
         flick?.reset();
         lastFrameT = null;
         setStatus('ready');
+        if (!live()) return;
       } else {
         setStatus('settling');
         return;
@@ -272,6 +288,7 @@ export function createWrist(options: WristOptions = {}): Wrist {
     lastFrameT = ts;
     latest = frame;
     emit('frame', frame);
+    if (!live()) return;
 
     if (flick) {
       const dir = flick.push(ts, heading, pitch, roll.angle, roll.confidence > 0.35);
@@ -293,8 +310,9 @@ export function createWrist(options: WristOptions = {}): Wrist {
   function scheduleRetry(): void {
     if (!wanted) return;
     if (attempts >= maxAttempts) {
-      setStatus('unavailable');
+      // Clear `wanted` before announcing: a listener may restart us.
       wanted = false;
+      setStatus('unavailable');
       return;
     }
     const delay = baseDelay * 2 ** attempts;

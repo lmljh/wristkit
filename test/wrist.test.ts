@@ -305,4 +305,49 @@ describe('errors and lifecycle', () => {
     expect(rt.instances[0].started).toBe(false);
     expect(wrist.status).toBe('stopped');
   });
+
+  it('a big change after a long gap is movement, not a frame jump', async () => {
+    const rt = makeRuntime();
+    const wrist = createWrist({ env: env(rt), smoothing: false });
+    await startWhenInjected(rt, wrist);
+    stream(rt, 800, { yaw: 0, pitch: 0, roll: 0 });
+    clock += 400; // the page hiccupped for 400 ms while the arm turned 60 degrees
+    rt.current().emit(poseToQuat({ yaw: 0, pitch: 0, roll: 60 }), clock);
+    expect(wrist.status).toBe('ready');
+    expect(wrist.latest!.roll / DEG).toBeCloseTo(60, 6);
+  });
+
+  it('stop() from the settling listener during a re-settle stays stopped', async () => {
+    const rt = makeRuntime();
+    const wrist = createWrist({ env: env(rt) });
+    await startWhenInjected(rt, wrist);
+    stream(rt, 800, { yaw: 0, pitch: 0, roll: 0 });
+    expect(wrist.status).toBe('ready');
+    let stops = 0;
+    wrist.on('status', (s) => s === 'settling' && stops++ === 0 && wrist.stop()); // one-shot
+    stream(rt, 20, { yaw: 180, pitch: 0, roll: 0 }); // frame jump -> settling -> stop()
+    expect(wrist.status).toBe('stopped');
+    expect(rt.current().started).toBe(false);
+  });
+
+  it('can be restarted from the final retry listener', async () => {
+    const rt = makeRuntime();
+    rt.setStart('notReadable');
+    const wrist = createWrist({ env: env(rt), retry: { baseDelayMs: 10, maxAttempts: 1 } });
+    let restarted = false;
+    wrist.on('status', (s) => {
+      if (s === 'unavailable' && !restarted) {
+        restarted = true;
+        rt.setStart('ok');
+        wrist.stop();
+        void wrist.start();
+      }
+    });
+    await startWhenInjected(rt, wrist);
+    await vi.advanceTimersByTimeAsync(50);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(restarted).toBe(true);
+    expect(wrist.status).toBe('settling');
+    expect(rt.current().started).toBe(true);
+  });
 });

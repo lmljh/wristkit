@@ -81,14 +81,14 @@ Each **`WristFrame`** holds:
 | `pointerRange` | `{ horizontalDeg: 22, verticalDeg: 16 }` |
 | `smoothing` | `{ minCutoff: 1.2, beta: 0.02, dCutoff: 1.0 }` (One Euro), or `false` |
 | `flick` | `{ minSpeedDegPerSec: 220, minSwingDeg: 18, windowMs: 160, refractoryMs: 350 }`, or `false` |
-| `settle` | `{ minMs: 500, quietMs: 400, jumpDeg: 45 }` |
+| `settle` | `{ minMs: 500, quietMs: 400, jumpDeg: 45, jumpSpeedDegPerSec: 1500 }`. A frame jump means more than 45° that also implies a speed no wrist reaches |
 | `retry` | `{ maxAttempts: 6, baseDelayMs: 500 }` |
 | `pauseWhenHidden` | `true` |
 | `detectTimeoutMs` | `4000` |
 | `frequency` | unset; passed to the sensor as a hint (Meta's docs say it isn't honoured yet) |
 | `env` | globals; override `window`, `document`, `now` and timers for tests |
 
-Flick directions are `left` `right` `up` `down` `twist-cw` `twist-ccw`.
+Flick directions are `left` `right` `up` `down` `twist-cw` `twist-ccw`. Twists are named as the wearer sees them, looking down their own forearm. Positive `roll` is the top of the wrist turning to the right, which is clockwise to the wearer.
 
 ### Pure helpers
 

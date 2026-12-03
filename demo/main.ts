@@ -176,6 +176,7 @@ function makeStars() {
 
 function enterSlipstream(): void {
   game = newGame((Date.now() >>> 0) || 1);
+  paused = false;
   bestEl.textContent = String(best);
   scoreEl.textContent = '0';
   overlay.hidden = false;
@@ -187,19 +188,33 @@ function enterSlipstream(): void {
 }
 
 function renderSlipOverlay(): void {
-  if (game.phase === 'over') return;
+  if (game.phase === 'over' || paused) return;
   if (mode === 'dpad') overlaySub.textContent = 'Swipe left and right to steer. Pinch to start.';
   else if (wristStatus === 'ready') overlaySub.textContent = 'Roll your wrist to steer. Pinch to start.';
   else overlaySub.textContent = 'Hold your wrist level for a moment…';
 }
 
+let paused = false;
 startBtn.addEventListener('click', () => {
   wrist.recenter();
   steer = 0;
-  game = startGame(game);
+  if (!paused) game = startGame(game);
+  paused = false;
   overlay.hidden = true;
   startBtn.blur();
   startLoop();
+});
+
+// The sensor stops while the page is hidden, so the game must stop too.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || current !== 'slipstream' || game.phase !== 'playing' || timer === null) return;
+  stopLoop();
+  paused = true;
+  overlayTitle.textContent = 'Paused';
+  overlaySub.textContent = 'Pinch to resume.';
+  startBtn.textContent = 'Resume';
+  overlay.hidden = false;
+  startBtn.focus();
 });
 
 function steerInput(): number {
@@ -420,9 +435,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 // The glasses runtime moves focus spatially on D-pad input (Meta Web Apps docs).
-// Desktop browsers don't, so simulator mode emulates it for keys the app didn't use.
+// Desktop browsers don't, so on desktop (simulator or D-pad fallback) we emulate
+// it for arrow keys the app didn't use. preventDefault keeps a native
+// spatial-navigation implementation from moving focus a second time.
 window.addEventListener('keydown', (e) => {
-  if (!wantSim || e.defaultPrevented || !e.key.startsWith('Arrow')) return;
+  if (!(wantSim || mode === 'dpad') || e.defaultPrevented || !e.key.startsWith('Arrow')) return;
   const buttons = [...screens[current].querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.offsetParent !== null);
   if (!buttons.length) return;
   const i = buttons.indexOf(document.activeElement as HTMLButtonElement);

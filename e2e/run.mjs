@@ -75,7 +75,8 @@ try {
     check('Back returns to home and restores focus', focused === 'slipstream', `focus=${focused}`);
 
     // Dial in D-pad mode: status chip explains the fallback; on-screen Back works.
-    await page.focus('[data-go="dial"]');
+    await page.keyboard.press('ArrowDown'); // focus emulation in desktop D-pad mode
+    check('arrows move menu focus in desktop D-pad mode', (await page.evaluate(() => document.activeElement?.dataset?.go)) === 'dial');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'dial');
     check('wrist screens say when no band is found', (await page.textContent('[data-wchip]')) === 'No Neural Band · using swipes');
@@ -84,6 +85,24 @@ try {
     await page.click('#dial [data-back]');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
     check('on-screen Back returns home', true);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'slipstream');
+    await page.keyboard.press('Enter');
+    await sleep(300);
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const before = (await state(page)).game;
+    await sleep(800);
+    const after = (await state(page)).game;
+    check('Slipstream pauses while the page is hidden', after.phase === 'playing' && after.shipX === before.shipX && (await page.textContent('[data-start]')) === 'Resume');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
     await page.focus('[data-go="slipstream"]');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'slipstream');

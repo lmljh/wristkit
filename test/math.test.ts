@@ -9,7 +9,7 @@ import {
   pointerFrom,
   twistAngle,
 } from '../src/inputs.js';
-import { DEG, angleBetween, fromAxisAngle, multiply, toW3C, wrapAngle } from '../src/quat.js';
+import { DEG, angleBetween, fromAxisAngle, multiply, rotate, toW3C, wrapAngle } from '../src/quat.js';
 import { installWristSimulator, poseToQuat } from '../src/simulator.js';
 
 const close = (a: number, b: number, tolDeg = 0.01) => expect(Math.abs(wrapAngle(a - b)) / DEG).toBeLessThan(tolDeg);
@@ -77,6 +77,15 @@ describe('gravityRoll', () => {
     expect(gravityRoll(poseToQuat({ yaw: 0, pitch: 90, roll: 10 })).confidence).toBeLessThan(1e-6);
   });
 
+  it('twistAngle and gravityRoll give identical numbers for q and -q', () => {
+    const q = poseToQuat({ yaw: 12, pitch: -8, roll: 30 });
+    const n: typeof q = [-q[0], -q[1], -q[2], -q[3]];
+    expect(twistAngle(n)).toBeCloseTo(twistAngle(q), 12); // was -330 deg vs +30 deg before wrapping
+    expect(gravityRoll(n).angle).toBeCloseTo(gravityRoll(q).angle, 12);
+    const level = poseToQuat({ yaw: 0, pitch: 0, roll: 30 });
+    expect(twistAngle([-level[0], -level[1], -level[2], -level[3]]) / DEG).toBeCloseTo(30, 9);
+  });
+
   it('wraps across +/-180', () => {
     const q = poseToQuat({ yaw: 0, pitch: 0, roll: 179 });
     const q2 = poseToQuat({ yaw: 0, pitch: 0, roll: -179 });
@@ -131,8 +140,9 @@ describe('FlickDetector', () => {
   it('detects up, down and twists', () => {
     expect(feed(new FlickDetector(), 0, 30, 100, 'pitch')).toEqual(['up']);
     expect(feed(new FlickDetector(), 0, -30, 100, 'pitch')).toEqual(['down']);
-    expect(feed(new FlickDetector(), 0, 40, 100, 'roll')).toEqual(['twist-ccw']);
-    expect(feed(new FlickDetector(), 0, -40, 100, 'roll')).toEqual(['twist-cw']);
+    // +roll tips the top of the wrist to the right: clockwise to the wearer.
+    expect(feed(new FlickDetector(), 0, 40, 100, 'roll')).toEqual(['twist-cw']);
+    expect(feed(new FlickDetector(), 0, -40, 100, 'roll')).toEqual(['twist-ccw']);
   });
   it('ignores slow movement and drift', () => {
     expect(feed(new FlickDetector(), 0, -35, 1500, 'yaw')).toEqual([]);
@@ -163,6 +173,17 @@ describe('quaternion composition sanity', () => {
     const a = fromAxisAngle([0, 0, 1], 0.3);
     const b = fromAxisAngle([0, 0, 1], 0.4);
     expect(angleBetween(multiply(a, b), fromAxisAngle([0, 0, 1], 0.7))).toBeLessThan(1e-9);
+  });
+});
+
+describe('roll direction', () => {
+  it('+roll moves the top of the wrist to the right (seen by the wearer)', () => {
+    // Band top is local +Z. Positive roll should tip it towards world +X (the wearer's right),
+    // with the forearm along +Y pointing away from the wearer.
+    const q = poseToQuat({ yaw: 0, pitch: 0, roll: 20 });
+    const top = rotate(q, [0, 0, 1]);
+    expect(top[0]).toBeGreaterThan(0);
+    expect(gravityRoll(q).angle).toBeGreaterThan(0);
   });
 });
 

@@ -47,7 +47,8 @@ export function forearmHeading(q: Quat): number {
  */
 export function twistAngle(q: Quat): number {
   const d = q[0] * FOREARM_AXIS[0] + q[1] * FOREARM_AXIS[1] + q[2] * FOREARM_AXIS[2];
-  return 2 * Math.atan2(d, q[3]);
+  // Wrap, so q and -q (the same orientation) give the same angle.
+  return wrapAngle(2 * Math.atan2(d, q[3]));
 }
 
 export interface RollReading {
