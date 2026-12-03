@@ -29,6 +29,9 @@ const wrist = createWrist({ pointerRange: { horizontalDeg: 20, verticalDeg: 14 }
 let wristStatus: WristStatus = 'idle';
 wrist.on('status', (s) => {
   wristStatus = s;
+  // A re-settle mid-game captures a new reference, so roll restarts at 0.
+  // Map that to where the ship is, so it doesn't swing back to the centre.
+  if (s === 'ready' && current === 'slipstream' && game.phase === 'playing' && timer !== null) steerBase = steerFor(game.shipX);
   onWristStatus();
 });
 wrist.on('frame', (f) => onFrame(f));

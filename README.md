@@ -162,7 +162,7 @@ Gravity doesn't drift, so the zero holds for a whole session. Across a grid of 1
 | Level | Status |
 | --- | --- |
 | Unit tests (math, lifecycle, retries, settling, flicks, game) | 53 passing, `npm test` |
-| Browser end-to-end at 600×600 in desktop Chrome, with the simulator and with D-pad-only, including 4× CPU throttling | 37 checks passing, `npm run test:e2e` |
+| Browser end-to-end at 600×600 in desktop Chrome, with the simulator and with D-pad-only, including 4× CPU throttling | 38 checks passing, `npm run test:e2e` |
 | Meta Ray-Ban Display hardware | **Not yet verified.** Everything below comes from Meta's docs, not from a device test: the axis conventions (forearm +Y, world up +Z), which way +roll and +x point, the settle timings, the default pointer range (22°/16°), the 30 Hz panel, Back mapping to browser history, and the QR deep link. Device reports are welcome ([template](.github/ISSUE_TEMPLATE/device_report.yml)). |
 
 ## Develop

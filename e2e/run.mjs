@@ -220,6 +220,14 @@ try {
     await sleep(400);
     const nudgedX = await shipX();
     check('wrist roll after resume steers relative to the resume pose', nudgedX - wristResumedX > 40, `x ${wristResumedX.toFixed(0)} -> ${nudgedX.toFixed(0)}`);
+    // A glitched/mirrored reading mid-game re-settles the stream; the ship must not swing to the centre.
+    await page.evaluate(() => window.wristSim.setPose({ roll: 120 }));
+    await page.waitForFunction(() => window.wristkitDemo.state.wristStatus === 'settling', null, { timeout: 2000 });
+    await page.evaluate(() => window.wristSim.setPose({ roll: 48 }));
+    await page.waitForFunction(() => window.wristkitDemo.state.wristStatus === 'ready', null, { timeout: 3000 });
+    await sleep(300);
+    const resettledX = await shipX();
+    check('a mid-game re-settle keeps the ship where it was', Math.abs(resettledX - nudgedX) < 30, `x ${nudgedX.toFixed(0)} -> ${resettledX.toFixed(0)}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
     await page.focus('[data-go="slipstream"]');
