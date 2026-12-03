@@ -1,6 +1,6 @@
 # wristkit
 
-**Neural Band wrist input for Meta Ray-Ban Display web apps.** The band gives your app a raw quaternion. wristkit turns it into controls: twist, point, tilt and flick. Roll doesn't drift, and the whole thing is 3.2 KB gzipped. A desktop simulator lets you build and test wrist input with a mouse, without owning the glasses.
+Wrist input for Meta Ray-Ban Display web apps. wristkit reads the Neural Band's orientation sensor and gives you wrist twist, a forearm pointer, tilt and flick gestures. The twist reading is measured against gravity, so it stays put over a long session. The library is 3.2 KB gzipped, and it comes with a desktop simulator so you can build wrist controls with a mouse before you have the glasses.
 
 **Status: alpha.** Tested with unit tests, and in desktop Chrome with the simulator. Not yet verified on the glasses ([details](#verification-status)).
 
@@ -26,11 +26,9 @@ await wrist.start();        // resolves once the sensor is opened; listen for st
 
 ## Why
 
-Meta Ray-Ban Display web apps can read the Neural Band's orientation: a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`. You get a raw quaternion. Turning it into a usable control means handling several documented pitfalls first:
+Display web apps can read the band through a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`. What you get is a raw quaternion, and Meta's docs list a number of quirks to handle before it works as a control. I took these from Meta's [Web Apps documentation](https://wearables.developer.meta.com/docs/develop/webapps) ([sensors and wrist orientation](https://wearables.developer.meta.com/docs/develop/webapps/build/sensors-and-location/)) on 2026-12-02, not from testing on a device.
 
-All of these come from Meta's [Web Apps documentation](https://wearables.developer.meta.com/docs/develop/webapps) ([sensors and wrist orientation](https://wearables.developer.meta.com/docs/develop/webapps/build/sensors-and-location/)), read on 2026-12-02. None of them comes from a device test.
-
-| Pitfall | What wristkit does |
+| Quirk | What wristkit does |
 | --- | --- |
 | The `__imuQuatWrapped` marker is injected *after* page load | Polls for it, then resolves `start()` |
 | A bare `RelativeOrientationSensor` on other hosts is the browser's own sensor, which silently ignores `sensorId` | Never constructs the sensor without the marker |
@@ -47,7 +45,7 @@ All of these come from Meta's [Web Apps documentation](https://wearables.develop
 npm install github:lmljh/wristkit
 ```
 
-No runtime dependencies. ESM and TypeScript types are included. Not on npm yet. `createWrist` plus its inputs is 8.6 KB minified and 3.2 KB gzipped; the simulator is 1.5 KB gzipped. Reproduce with `npm run build && npm run size`.
+It has no runtime dependencies and ships as ESM with TypeScript types. It isn't on npm yet. `createWrist` plus its inputs is 8.6 KB minified and 3.2 KB gzipped; the simulator is 1.5 KB gzipped. Reproduce with `npm run build && npm run size`.
 
 ## API
 
@@ -119,7 +117,7 @@ The simulator installs a stand-in `RelativeOrientationSensor` that follows the d
 - heading can drift (`driftDegPerSec`);
 - the first starts can fail with `NotReadableError` (`failStarts`), or every start with `NotAllowedError` (`deny`).
 
-By default your mouse aims the forearm, and Q/E or the scroll wheel rolls it. It is a model of the documentation, not a recording of the device.
+By default your mouse aims the forearm, and Q/E or the scroll wheel rolls it. It models what Meta's docs describe and hasn't been checked against a real band.
 
 To use it in your own app during development:
 
@@ -146,13 +144,13 @@ The menu path is from the [meta-wearables-webapp README](https://github.com/meta
 
 ## How the drift-free roll works
 
-Meta's docs give the simple form: project the quaternion onto the forearm axis. That form leaks: point your arm somewhere new and the reading changes even though your wrist didn't turn. Re-capturing the reference fixes the leak but adds geometric drift. The docs suggest anchoring roll to gravity instead, but give no code. `gravityRoll()` is that method:
+Meta's docs give a simple formula: project the quaternion onto the forearm axis. It leaks. Point your arm somewhere new and the reading changes even though your wrist didn't turn. Re-capturing the reference fixes the leak but adds slow geometric drift. The docs suggest anchoring roll to gravity instead without giving code, so `gravityRoll()` does that:
 
 1. Rotate the forearm axis `f` (+Y) and the across-forearm axis `a` (+X) into the world.
 2. Project world-up onto the plane perpendicular to `f`. The length of that projection is the **confidence**: 1 with the arm level, 0 with it vertical.
 3. Roll is the angle of `a` within that plane, measured from horizontal.
 
-Gravity doesn't drift, so the zero holds for a whole session. Across a grid of 125 poses (yaw −60° to 70°, pitch −50° to 55°, roll −60° to 75°), the unit tests measure:
+Since gravity doesn't move, the zero holds for a whole session. Across a grid of 125 poses (yaw −60° to 70°, pitch −50° to 55°, roll −60° to 75°), the unit tests measure:
 
 - `gravityRoll` error below 1e-6°;
 - `twistAngle` error above 10°.
@@ -182,7 +180,7 @@ The project has three parts:
 
 ## Contributing
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Recordings from real devices are especially valuable, for example whether +roll matches your expectation on each wrist.
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). If you have the glasses, a device report helps the most, for example whether +roll goes the way you'd expect on your wrist.
 
 ## License
 

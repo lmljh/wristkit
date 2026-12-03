@@ -3,7 +3,7 @@ description: Tell us how wristkit behaves on real Meta Ray-Ban Display + Neural 
 labels: [device-report]
 body:
   - type: markdown
-    attributes: { value: "Thank you! Device reports are the only way the hardware behaviour gets verified. Open the demo (https://lmljh.github.io/wristkit/) on your glasses." }
+    attributes: { value: "Thanks for testing on real hardware. Reports like this are how wristkit gets checked on the glasses. Open the demo (https://lmljh.github.io/wristkit/) on your glasses." }
   - type: dropdown
     id: wrist
     attributes: { label: Band worn on, options: [Left wrist, Right wrist] }
