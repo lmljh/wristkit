@@ -1,6 +1,6 @@
 import { createWrist, waitForWristSensor, type WristFrame, type WristStatus } from '../src/index.js';
 import { DEG } from '../src/quat.js';
-import { FIELD, GATE_THICKNESS, SHIP_Y, loadBest, newGame, rng, saveBest, startGame, step, type GameState } from './game.js';
+import { FIELD, GATE_THICKNESS, SHIP_Y, loadBest, newGame, rng, saveBest, startGame, steerFor, step, type GameState } from './game.js';
 
 type ScreenId = 'home' | 'slipstream' | 'dial' | 'pointer';
 type Mode = 'checking' | 'wrist' | 'sim' | 'dpad';
@@ -141,11 +141,13 @@ document.querySelectorAll<HTMLButtonElement>('[data-back]').forEach((b) => b.add
 let latest: WristFrame | null = null;
 /** Slipstream steer target in [-1, 1]. Wrist frames set it; swipes nudge it; it holds while the stream re-settles. */
 let steer = 0;
+/** Steer value that wrist roll 0 maps to: 0 for a new game, the ship's position after a resume. */
+let steerBase = 0;
 const dpadCursor = { x: 0, y: 0 };
 
 function onFrame(f: WristFrame): void {
   latest = f;
-  if (current === 'slipstream') steer = Math.max(-1, Math.min(1, f.roll / (32 * DEG)));
+  if (current === 'slipstream') steer = Math.max(-1, Math.min(1, steerBase + f.roll / (32 * DEG)));
   if (current === 'dial') updateDialFromWrist(f);
   if (current === 'pointer') moveCursor(f.pointer.x, f.pointer.y);
 }
@@ -197,7 +199,10 @@ function renderSlipOverlay(): void {
 let paused = false;
 startBtn.addEventListener('click', () => {
   wrist.recenter();
-  steer = 0;
+  // A resumed game keeps the ship where it was: the wrist pose at resume maps
+  // to the ship's current position, not to the centre.
+  steerBase = paused ? steerFor(game.shipX) : 0;
+  steer = steerBase;
   if (!paused) game = startGame(game);
   paused = false;
   overlay.hidden = true;
@@ -418,10 +423,15 @@ popBtn.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!dir) return;
-  if (current === 'slipstream' && game.phase === 'playing') {
+  // Only while the game loop runs: when paused, arrows navigate the overlay.
+  if (current === 'slipstream' && game.phase === 'playing' && timer !== null) {
     e.preventDefault();
     if (dir[0]) steer = Math.max(-1, Math.min(1, steer + dir[0] * 0.4));
-  } else if (current === 'pointer' && !wristLive()) {
+  } else if (current === 'pointer' && !wristLive() && document.activeElement === popBtn) {
+    // Pushing past an edge releases the arrow to focus navigation, so the
+    // corner Back button stays reachable by D-pad.
+    const atEdge = (v: number, d: number) => d !== 0 && Math.abs(v) >= 1 && Math.sign(d) === Math.sign(v);
+    if (atEdge(dpadCursor.x, dir[0]) || atEdge(dpadCursor.y, dir[1])) return;
     e.preventDefault();
     dpadCursor.x = Math.max(-1, Math.min(1, dpadCursor.x + dir[0] * 0.14));
     dpadCursor.y = Math.max(-1, Math.min(1, dpadCursor.y + dir[1] * 0.14));

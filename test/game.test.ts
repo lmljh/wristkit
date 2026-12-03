@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD, SHIP_Y, difficulty, loadBest, newGame, saveBest, startGame, step, type GameState } from '../demo/game.js';
+import { FIELD, SHIP_Y, difficulty, loadBest, newGame, saveBest, startGame, steerFor, steerTarget, step, type GameState } from '../demo/game.js';
 
 const DT = 1 / 30;
 
@@ -76,5 +76,17 @@ describe('best score storage', () => {
     expect(saveBest(throwing, 5)).toBe(false);
     expect(loadBest({ getItem: () => 'not a number' })).toBe(0);
     expect(loadBest(null)).toBe(0);
+  });
+});
+
+describe('resume steering', () => {
+  it('steerFor is the inverse of steerTarget across the playable width', () => {
+    for (const x of [40, 120, 300, 471, 560]) expect(steerTarget(steerFor(x))).toBeCloseTo(x, 9);
+  });
+  it('steering with steerFor(shipX) holds an off-centre ship in place', () => {
+    const s: GameState = { ...startGame(newGame(3)), shipX: 60 };
+    expect(step(s, DT, steerFor(s.shipX)).shipX).toBeCloseTo(60, 9);
+    // Steering at 0 (the pre-fix resume behaviour) pulls it towards the centre.
+    expect(step(s, DT, 0).shipX).toBeGreaterThan(80);
   });
 });

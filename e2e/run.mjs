@@ -89,7 +89,8 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'slipstream');
     await page.keyboard.press('Enter');
-    await sleep(300);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft'); // steer hard left
+    await sleep(500);
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -101,12 +102,29 @@ try {
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
     });
+    await page.keyboard.press('ArrowDown');
+    check('arrows reach Home while Slipstream is paused', (await page.evaluate(() => document.activeElement?.hasAttribute('data-back'))) === true);
+    await page.focus('#slipstream [data-start]');
+    await page.keyboard.press('Enter');
+    await sleep(400);
+    const resumed = (await state(page)).game;
+    check('resume keeps the ship where it was', Math.abs(resumed.shipX - after.shipX) < 30, `x ${after.shipX.toFixed(0)} -> ${resumed.shipX.toFixed(0)}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
     await page.focus('[data-go="slipstream"]');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'slipstream');
     check('Start label resets after a previous game', (await page.textContent('[data-start]')) === 'Start');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
+    await page.focus('[data-go="pointer"]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.wristkitDemo.state.screen === 'pointer');
+    for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp'); // aim to the top edge, then past it
+    const focusIs = (sel) => page.evaluate((q) => document.activeElement?.matches(q) ?? false, sel);
+    check('D-pad reaches Pointer Back by pushing past the edge', await focusIs('#pointer [data-back]'));
+    await page.keyboard.press('ArrowDown');
+    check('D-pad returns from Back to aiming', await focusIs('#pointer [data-pop]'));
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.wristkitDemo.state.screen === 'home');
 

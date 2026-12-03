@@ -62,11 +62,22 @@ export function difficulty(score: number): { speed: number; gapWidth: number; sp
  * [-1, 1] (wrist roll mapped by the caller); the ship eases towards it so
  * sensor noise never teleports it.
  */
+const STEER_MARGIN = 40;
+
+/** Ship x that a steer value in [-1, 1] aims at. */
+export function steerTarget(steer: number): number {
+  return STEER_MARGIN + ((Math.max(-1, Math.min(1, steer)) + 1) / 2) * (FIELD - 2 * STEER_MARGIN);
+}
+
+/** Inverse of {@link steerTarget}: the steer value that holds the ship where it is. */
+export function steerFor(shipX: number): number {
+  return Math.max(-1, Math.min(1, ((shipX - STEER_MARGIN) / (FIELD - 2 * STEER_MARGIN)) * 2 - 1));
+}
+
 export function step(s: GameState, dt: number, steer: number): GameState {
   if (s.phase !== 'playing') return s;
   const rand = rng(s.seed);
-  const margin = 40;
-  const target = margin + ((Math.max(-1, Math.min(1, steer)) + 1) / 2) * (FIELD - 2 * margin);
+  const target = steerTarget(steer);
   const ease = 1 - Math.exp(-dt * 14);
   const shipX = s.shipX + (target - s.shipX) * ease;
 
@@ -78,7 +89,7 @@ export function step(s: GameState, dt: number, steer: number): GameState {
     const r = rand();
     seed = (s.seed * 1664525 + 1013904223) >>> 0;
     const half = d.gapWidth / 2;
-    const gapX = margin + half + r * (FIELD - 2 * margin - d.gapWidth);
+    const gapX = STEER_MARGIN + half + r * (FIELD - 2 * STEER_MARGIN - d.gapWidth);
     gates.push({ y: -GATE_THICKNESS, gapX, gapWidth: d.gapWidth, passed: false });
     nextGateIn += d.spacing;
   }
