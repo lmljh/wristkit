@@ -1,0 +1,1 @@
+fb-viewapp://web_app_deep_link?appName=wristkit&appUrl=https%3A%2F%2Flmljh.github.io%2Fwristkit%2F

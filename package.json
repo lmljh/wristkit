@@ -1,0 +1,58 @@
+{
+  "name": "wristkit",
+  "version": "0.1.0",
+  "description": "Neural Band wrist input for Meta Ray-Ban Display web apps: drift-free roll, laser pointer, tilt and flicks, plus a desktop simulator.",
+  "type": "module",
+  "license": "MIT",
+  "author": "lmljh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lmljh/wristkit.git"
+  },
+  "homepage": "https://lmljh.github.io/wristkit/",
+  "bugs": "https://github.com/lmljh/wristkit/issues",
+  "keywords": [
+    "meta-ray-ban-display",
+    "neural-band",
+    "wearables",
+    "smart-glasses",
+    "emg",
+    "gesture",
+    "quaternion",
+    "web-apps"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./simulator": {
+      "types": "./dist/simulator.d.ts",
+      "import": "./dist/simulator.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:demo": "vite build",
+    "dev": "vite",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "node e2e/run.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run build:demo",
+    "prepare": "tsc -p tsconfig.build.json"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "qrcode": "1.5.4"
+  }
+}

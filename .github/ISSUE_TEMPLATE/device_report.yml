@@ -1,0 +1,24 @@
+name: Device report
+description: Tell us how wristkit behaves on real Meta Ray-Ban Display + Neural Band hardware
+labels: [device-report]
+body:
+  - type: markdown
+    attributes: { value: "Thank you! Device reports are the only way the hardware behaviour gets verified. Open the demo (https://lmljh.github.io/wristkit/) on your glasses." }
+  - type: dropdown
+    id: wrist
+    attributes: { label: Band worn on, options: [Left wrist, Right wrist] }
+    validations: { required: true }
+  - type: dropdown
+    id: roll
+    attributes: { label: "Slipstream: rolling the top of your wrist to the RIGHT moves the ship…", options: [Right, Left, Not at all] }
+    validations: { required: true }
+  - type: dropdown
+    id: pointer
+    attributes: { label: "Pointer: moving your forearm right and up moves the cursor…", options: [Right and up, Mirrored horizontally, Mirrored vertically, Not at all] }
+    validations: { required: true }
+  - type: input
+    id: settle
+    attributes: { label: "Roughly how long the 'Hold your wrist level' message stays up (seconds)" }
+  - type: textarea
+    id: notes
+    attributes: { label: Anything else (glasses firmware version if you know it) }

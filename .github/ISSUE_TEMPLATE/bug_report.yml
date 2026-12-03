@@ -1,0 +1,18 @@
+name: Bug report
+description: Something in wristkit doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Include the wristkit version and a minimal reproduction if you can." }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Meta Ray-Ban Display glasses, Desktop with the simulator, Other]
+    validations: { required: true }

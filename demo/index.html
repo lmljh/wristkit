@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="wristkit demo: Neural Band wrist input on Meta Ray-Ban Display." />
+    <title>wristkit</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <section id="home" class="screen" aria-labelledby="home-title">
+        <header class="bar">
+          <h1 id="home-title">wristkit</h1>
+          <p class="chip" data-status role="status" aria-live="polite">Checking for Neural Band…</p>
+        </header>
+        <nav class="menu" aria-label="Demos">
+          <button class="tile" data-go="slipstream" autofocus>
+            <span class="tile-title">Slipstream</span>
+            <span class="tile-sub">Roll your wrist to steer</span>
+          </button>
+          <button class="tile" data-go="dial">
+            <span class="tile-title">Dial</span>
+            <span class="tile-sub">Twist to set a value</span>
+          </button>
+          <button class="tile" data-go="pointer">
+            <span class="tile-title">Pointer</span>
+            <span class="tile-sub">Aim your forearm, pinch to pop</span>
+          </button>
+        </nav>
+        <p class="hint" data-hint></p>
+      </section>
+
+      <section id="slipstream" class="screen" hidden aria-label="Slipstream game">
+        <canvas id="game" width="600" height="600" aria-hidden="true"></canvas>
+        <div class="hud">
+          <span data-score>0</span>
+          <span class="muted">best <span data-best>0</span></span>
+        </div>
+        <div class="overlay" data-overlay>
+          <p class="overlay-title" data-overlay-title>Slipstream</p>
+          <p class="overlay-sub" data-overlay-sub>Hold your wrist level, then roll to steer.</p>
+          <button class="action" data-start>Start</button>
+        </div>
+      </section>
+
+      <section id="dial" class="screen" hidden aria-label="Dial">
+        <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
+          <circle cx="150" cy="150" r="118" class="dial-track" />
+          <path class="dial-arc" data-arc d="" />
+          <line x1="150" y1="150" x2="150" y2="50" class="dial-needle" data-needle />
+        </svg>
+        <p class="dial-value" role="status" aria-live="polite"><span data-value>50</span></p>
+        <p class="hint">Twist to adjust. Left and right also work.</p>
+        <button class="action" data-lock>Lock value</button>
+      </section>
+
+      <section id="pointer" class="screen" hidden aria-label="Pointer targets">
+        <div class="field" data-field></div>
+        <div class="cursor" data-cursor aria-hidden="true"></div>
+        <div class="hud">
+          <span data-hits>0 / 8</span>
+          <span class="muted" data-time></span>
+        </div>
+        <button class="action ghost" data-pop>Pinch to pop</button>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

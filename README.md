@@ -1,0 +1,175 @@
+# wristkit
+
+**Neural Band wrist input for Meta Ray-Ban Display web apps.** Twist, point, tilt and flick, with roll that doesn't drift, in 3.2 KB gzipped. A desktop simulator lets you build and test without the hardware.
+
+[**Live demo**](https://lmljh.github.io/wristkit/) · [**Try it on desktop with a simulated wrist**](https://lmljh.github.io/wristkit/?sim) · [Add to your glasses](#try-the-demo-on-your-glasses) · [API](#api)
+
+<img src="docs/demo.gif" alt="Slipstream: a ship steered through gates by wrist roll, then a dial set by twisting. Right panel shows the simulated wrist pose." width="720">
+
+<img src="docs/img/slipstream.png" alt="Slipstream game" width="236"> <img src="docs/img/dial.png" alt="Dial" width="236"> <img src="docs/img/pointer.png" alt="Pointer targets" width="236">
+
+<sub>Recorded in desktop Chrome with the built-in simulator driving the wrist. This is not footage from the glasses.</sub>
+
+```ts
+import { createWrist } from 'wristkit';
+
+const wrist = createWrist();
+wrist.on('frame', (f) => {
+  ship.x = f.roll;          // gravity-anchored twist, radians
+  cursor.move(f.pointer);   // forearm as a laser pointer, x/y in [-1, 1]
+});
+wrist.on('flick', (dir) => dir === 'right' && nextPage());
+await wrist.start();        // resolves 'settling' | 'unavailable' | 'denied' | …
+```
+
+## Why
+
+Meta Ray-Ban Display web apps can read the Neural Band's orientation: a `RelativeOrientationSensor` with `sensorId: 'emg-wrist'`. You get a raw quaternion. Turning it into a usable control means handling several documented pitfalls first:
+
+| Pitfall (from Meta's Web Apps docs) | What wristkit does |
+| --- | --- |
+| The `__imuQuatWrapped` marker is injected *after* page load | Polls for it, then resolves `start()` |
+| A bare `RelativeOrientationSensor` on other hosts is the browser's own sensor, which silently ignores `sensorId` | Never constructs the sensor without the marker |
+| Current builds send components **w-first**, not W3C order | Reads `__imuQuatOrder`, reorders once at the boundary |
+| The frame mirrors once the runtime learns which wrist the band is on, so early readings jump | Waits for the stream to settle, re-settles on a jump, then captures the reference pose |
+| The simple twist formula leaks when the arm moves, and re-referencing it drifts | `gravityRoll()`: roll measured against gravity, so it neither leaks nor drifts ([how](#how-the-drift-free-roll-works)) |
+| Heading has no magnetometer and drifts | Pointer yaw is an offset from a reference you can `recenter()` |
+| `NotReadableError` when the band isn't worn | Retries with exponential backoff; `NotAllowedError` is final |
+| Leaving the band streaming costs battery | Stops the sensor while the page is hidden |
+
+## Install
+
+```bash
+npm install github:lmljh/wristkit
+```
+
+No runtime dependencies. ESM and TypeScript types are included. `createWrist` plus its inputs is 8.6 KB minified, 3.2 KB gzipped (measured with Vite/Rollup).
+
+## API
+
+### `createWrist(options?) → Wrist`
+
+| Member | |
+| --- | --- |
+| `start(): Promise<WristStatus>` | Detect the band and start streaming |
+| `stop()` | Release the sensor |
+| `recenter()` | Make the current pose the zero for pointer, tilt and roll |
+| `status` | `idle` `detecting` `settling` `ready` `retrying` `paused` `unavailable` `denied` `stopped` |
+| `latest` | Last `WristFrame`, for game loops that poll at 30 Hz |
+| `on('frame' \| 'status' \| 'flick', fn)` | Subscribe; returns an unsubscribe function |
+
+Each **`WristFrame`** holds:
+
+- `roll`: gravity-anchored twist relative to the reference, in radians.
+- `rollAbsolute`: the same twist relative to level.
+- `rollConfidence`: 0 to 1. It falls to 0 as the forearm nears vertical, where gravity can't resolve roll.
+- `tilt`: forearm raise relative to the reference, in radians.
+- `pointer`: One Euro-smoothed position, `x`/`y` in [-1, 1], with +y pointing down.
+- `rawPointer`: the same position without smoothing.
+- `quaternion`: W3C order.
+- `timestamp`, `dt`: when the reading was delivered, and the time since the previous one.
+
+**Options:**
+
+| Option | Default |
+| --- | --- |
+| `pointerRange` | `{ horizontalDeg: 22, verticalDeg: 16 }` |
+| `smoothing` | One Euro settings, or `false` |
+| `flick` | `{ minSpeedDegPerSec: 220, minSwingDeg: 18, windowMs: 160, refractoryMs: 350 }`, or `false` |
+| `settle` | `{ minMs: 500, quietMs: 400, jumpDeg: 45 }` |
+| `retry` | `{ maxAttempts: 6, baseDelayMs: 500 }` |
+| `pauseWhenHidden` | `true` |
+| `detectTimeoutMs` | `4000` |
+
+Flick directions are `left` `right` `up` `down` `twist-cw` `twist-ccw`.
+
+### Pure helpers
+
+Use these if you'd rather own the sensor yourself:
+
+- `gravityRoll(q)` returns `{ angle, confidence }`.
+- `twistAngle(q)`: the simple projection from Meta's docs.
+- `forearmPitch(q)`, `forearmHeading(q)`, `forearmDirection(q)`.
+- `pointerFrom(q, reference, range)` and `captureReference(q)`.
+- `toW3C(raw, order)`, `rotate`, `multiply`, `angleBetween`, `wrapAngle`.
+- `FlickDetector`, `OneEuroFilter`.
+- `hasWristSensor()`, `waitForWristSensor()`, `wristQuaternionOrder()`.
+
+### Simulator
+
+```ts
+import { installWristSimulator } from 'wristkit/simulator';
+
+const sim = installWristSimulator({ settleFlipMs: 800, driftDegPerSec: 0.5 });
+sim.setPose({ yaw: -10, pitch: 5, roll: 30 }); // degrees
+```
+
+The simulator installs a stand-in `RelativeOrientationSensor` that follows the documented runtime behaviour:
+
+- the marker arrives late;
+- readings come w-first, unless you set `advertiseOrder: 'xyzw'`;
+- the frame can be mirrored for the first moments of a stream (`settleFlipMs`);
+- heading can drift (`driftDegPerSec`);
+- the first starts can fail with `NotReadableError` (`failStarts`), or every start with `NotAllowedError` (`deny`).
+
+By default your mouse aims the forearm, and Q/E or the scroll wheel rolls it. It is a model of the documentation, not a recording of the device.
+
+## Try the demo on your glasses
+
+The demo app has three screens:
+
+- **Slipstream**: steer through gates by rolling your wrist.
+- **Dial**: twist to set a value.
+- **Pointer**: aim your forearm at targets and pinch to pop them.
+
+Every screen also works with D-pad swipes when no band is available.
+
+1. On your phone, scan this QR code. It deep-links into the Meta AI app.<br>
+   <img src="docs/qr-add-to-glasses.png" alt="QR code: add wristkit to Meta Ray-Ban Display" width="160">
+2. Or add it manually: **Meta AI app → Devices → Display Glasses settings → App connections → Web apps → Add a web app**, with the URL `https://lmljh.github.io/wristkit/`.
+
+Web apps added by URL need Developer Mode on the glasses (see Meta's docs).
+
+## How the drift-free roll works
+
+Meta's docs give the simple form: project the quaternion onto the forearm axis. That form leaks: point your arm somewhere new and the reading changes even though your wrist didn't turn. Re-capturing the reference fixes the leak but adds geometric drift. The docs suggest anchoring roll to gravity instead, but give no code. `gravityRoll()` is that method:
+
+1. Rotate the forearm axis `f` (+Y) and the across-forearm axis `a` (+X) into the world.
+2. Project world-up onto the plane perpendicular to `f`. The length of that projection is the **confidence**: 1 with the arm level, 0 with it vertical.
+3. Roll is the angle of `a` within that plane, measured from horizontal.
+
+Gravity doesn't drift, so the zero holds for a whole session. Across a grid of 125 poses (yaw −60° to 70°, pitch −50° to 55°, roll −60° to 75°), the unit tests measure:
+
+- `gravityRoll` error below 1e-6°;
+- `twistAngle` error above 10°.
+
+## Verification status
+
+| Level | Status |
+| --- | --- |
+| Unit tests (math, lifecycle, retries, settling, flicks, game) | 42 passing, `npm test` |
+| Browser end-to-end at 600×600 in desktop Chrome, with the simulator and with D-pad-only, including 4× CPU throttling | 23 checks passing, `npm run test:e2e` |
+| Meta Ray-Ban Display hardware | **Not yet verified.** The sign conventions (which way is +roll, +x) follow Meta's documented frame, not a device test. |
+
+## Develop
+
+```bash
+npm ci
+npm run dev          # demo at http://localhost:5173/?sim
+npm run check        # typecheck + unit tests + library build + demo build
+npm run test:e2e     # browser checks (needs Google Chrome installed)
+```
+
+The project has three parts:
+
+- `src/`: the library.
+- `demo/`: the demo app, served on GitHub Pages.
+- `e2e/`: browser checks.
+
+## Contributing
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Recordings from real devices are especially valuable, for example whether +roll matches your expectation on each wrist.
+
+## License
+
+MIT © lmljh. Not affiliated with or endorsed by Meta Platforms or EssilorLuxottica. "Meta", "Ray-Ban" and "Neural Band" are trademarks of their owners.

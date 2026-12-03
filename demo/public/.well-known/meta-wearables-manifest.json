@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "wristkit",
+  "description": "Steer, dial and point with your Neural Band.",
+  "appearance": {
+    "theme_color": "#0E8FA3",
+    "icon": {
+      "src": "../icons/wristkit.png"
+    }
+  }
+}
