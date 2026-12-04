@@ -15,6 +15,6 @@ jobs:
       - run: npm run check
       - name: Browser end-to-end (Chrome preinstalled on the runner)
         run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: e2e-screenshots, path: e2e/out }
